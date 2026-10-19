@@ -17,18 +17,18 @@ module ActiveJob
       {% ::ActiveJob::JOBS << @type %}
     end
 
-    getter job_id : String = UUID.random.to_s
+    attr_reader job_id : String = UUID.random.to_s
 
     # Last perform's return value (perform_now returns it). Limited to
     # scalars — Crystal needs a closed type for the ivar; documented
     # deviation from Ruby's "anything".
-    property __perform_result : String | Int32 | Int64 | Float64 | Bool | Nil = nil
+    attr_accessor __perform_result : String | Int32 | Int64 | Float64 | Bool | Nil = nil
     getter? successfully_enqueued : Bool = false
-    property executions : Int32 = 0
-    property exception_executions : Hash(String, Int32) = {} of String => Int32
-    property arguments : Array(ArgValue) = [] of ArgValue
-    property scheduled_at : Time? = nil
-    property provider_job_id : String? = nil
+    attr_accessor executions : Int32 = 0
+    attr_accessor exception_executions : Hash(String, Int32) = {} of String => Int32
+    attr_accessor arguments : Array(ArgValue) = [] of ArgValue
+    attr_accessor scheduled_at : Time? = nil
+    attr_accessor provider_job_id : String? = nil
 
     def initialize(*args)
       converted = [] of ArgValue

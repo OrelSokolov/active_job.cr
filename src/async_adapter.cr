@@ -13,7 +13,7 @@ module ActiveJob
       @done = Channel(Nil).new
     end
 
-    getter performed = 0
+    attr_reader performed = 0
 
     def enqueue(record : EnqueuedJob) : Nil
       start unless @started

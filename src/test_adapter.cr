@@ -6,15 +6,15 @@ module ActiveJob
   # produces (string keys first, then symbol extras) — the oracle
   # compares this string byte-for-byte.
   class EnqueuedJob
-    getter job_class : String
-    getter queue_name : String
-    getter priority : Int32?
-    getter arguments : Array(ArgValue)
-    getter executions : Int32
-    getter exception_executions : Hash(String, Int32)
-    getter scheduled_at : Time?
-    getter job : Base.class
-    getter at : Time?
+    attr_reader job_class : String
+    attr_reader queue_name : String
+    attr_reader priority : Int32?
+    attr_reader arguments : Array(ArgValue)
+    attr_reader executions : Int32
+    attr_reader exception_executions : Hash(String, Int32)
+    attr_reader scheduled_at : Time?
+    attr_reader job : Base.class
+    attr_reader at : Time?
 
     def initialize(@job_class, @queue_name, @priority, @arguments,
                    @executions, @exception_executions, @scheduled_at, @job)

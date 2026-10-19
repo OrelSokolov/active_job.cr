@@ -28,8 +28,8 @@ module ActiveJob
     class Adapter
       include ActiveJob::Adapter
 
-      getter db : DB::Database
-      getter stale_claim_seconds : Int32
+      attr_reader db : DB::Database
+      attr_reader stale_claim_seconds : Int32
 
       def initialize(@db : DB::Database, @stale_claim_seconds : Int32 = 3600)
         ensure_schema
@@ -416,12 +416,12 @@ module ActiveJob
     #                     schedule: "@daily", queue: "low",
     #                     priority: 3, args: [1, "x"])
     class RecurringTask
-      getter key : String
-      getter class_name : String
-      getter cron : Cron
-      getter queue_name : String
-      getter priority : Int32?
-      getter arguments : Array(ArgValue)
+      attr_reader key : String
+      attr_reader class_name : String
+      attr_reader cron : Cron
+      attr_reader queue_name : String
+      attr_reader priority : Int32?
+      attr_reader arguments : Array(ArgValue)
 
       def initialize(@key : String, @class_name : String, schedule : String,
                      @queue_name : String = "default",

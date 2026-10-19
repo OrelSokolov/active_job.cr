@@ -17,11 +17,11 @@ module ActiveJob
     class ParseError < Exception
     end
 
-    getter minutes : Array(Int32)
-    getter hours : Array(Int32)
-    getter days : Array(Int32)
-    getter months : Array(Int32)
-    getter dows : Array(Int32)
+    attr_reader minutes : Array(Int32)
+    attr_reader hours : Array(Int32)
+    attr_reader days : Array(Int32)
+    attr_reader months : Array(Int32)
+    attr_reader dows : Array(Int32)
     getter? dom_star : Bool
     getter? dow_star : Bool
 

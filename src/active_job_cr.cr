@@ -7,6 +7,7 @@ require "./test_adapter"
 require "./async_adapter"
 require "./base"
 require "./cron"
+require "attr_reader_cr"
 
 module ActiveJob
   VERSION = "0.1.0"
