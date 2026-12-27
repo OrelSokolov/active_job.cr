@@ -6,15 +6,18 @@ require "spec"
 require "../src/active_job_cr"
 require "../src/adapters/redis_queue"
 
+# Probed with the adapter's own client, not a `redis-cli` shell-out —
+# the CLI does not exist on Windows runners.
+RQ_URL = ENV.fetch("REDIS_URL_TEST", "redis://127.0.0.1:6379/14")
+
 RQ_OK = begin
-  `redis-cli -u #{ENV.fetch("REDIS_URL_TEST", "redis://127.0.0.1:6379/14")} ping 2>/dev/null` \
-    .strip == "PONG"
+  ::Redis::Client.new(URI.parse(RQ_URL)).ping
+  true
 rescue ex
   false
 end
 
-RQ_ADAPTER = RQ_OK ? ActiveJob::RedisQueueAdapter.new(
-  url: ENV.fetch("REDIS_URL_TEST", "redis://127.0.0.1:6379/14")) : nil
+RQ_ADAPTER = RQ_OK ? ActiveJob::RedisQueueAdapter.new(url: RQ_URL) : nil
 
 def rq_adapter
   RQ_ADAPTER.not_nil!
@@ -38,18 +41,21 @@ class RqLow < ActiveJob::Base
   end
 end
 
-RQ_PREV_ADAPTER = ActiveJob.adapter
+# Saved at hook time, not at load time: spec files load in glob order,
+# so at load time the oracle's adapter may not be set yet.
+rq_prev_adapter : ActiveJob::Adapter? = nil
 
 if RQ_OK
   describe ActiveJob::RedisQueueAdapter do
     before_each do
+      rq_prev_adapter = ActiveJob.adapter
       ActiveJob.adapter = rq_adapter
       rq_adapter.clear
       RQ_LOG.clear
     end
 
     after_each do
-      ActiveJob.adapter = RQ_PREV_ADAPTER
+      ActiveJob.adapter = rq_prev_adapter.not_nil!
     end
 
     it "enqueue → claim FIFO" do

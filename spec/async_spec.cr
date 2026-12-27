@@ -15,6 +15,7 @@ end
 
 describe "async adapter" do
   it "performs every enqueued job exactly once" do
+    prev = ActiveJob.adapter # other spec files swap the global too; restore theirs, not a fresh adapter
     adapter = ActiveJob::AsyncAdapter.new(pool_size: 4)
     ActiveJob.adapter = adapter
     CountJob.count = 0
@@ -24,6 +25,6 @@ describe "async adapter" do
 
     CountJob.count.should eq((0...200).sum)
     adapter.performed.should eq(200)
-    ActiveJob.adapter = ActiveJob::TestAdapter.new
+    ActiveJob.adapter = prev
   end
 end

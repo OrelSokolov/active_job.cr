@@ -12,3 +12,4 @@ dependencies:
     github: will/crystal-pg
   redis:
     github: jgaskins/redis
+    version: ~> 0.16.0 # 0.17.0 breaks compile (Int not first in a union)

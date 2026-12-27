@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Library "build": type-check the shard and every spec file for each
+  # desktop target. --no-codegen needs no cross toolchain, only the
+  # target-specific stdlib bindings (flags like :windows / :darwin).
+  compile:
+    name: Compile ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-linux-gnu
+          - aarch64-linux-gnu
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+          - x86_64-pc-windows-msvc
+          - aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+      - run: shards install
+      - name: Type-check shard and specs
+        run: |
+          set -e
+          crystal build --no-codegen --target "${{ matrix.target }}" src/active_job_cr.cr
+          for spec in spec/*_spec.cr; do
+            crystal build --no-codegen --target "${{ matrix.target }}" "$spec"
+          done
+
+  # Full spec suite (async/test adapters + solid_queue oracle 15 cases +
+  # redis queue contract). The solid_queue specs talk to a local
+  # PostgreSQL and the redis_queue specs to a local Redis on
+  # 127.0.0.1:6379 (db 14); both skip (pending) without their service, so
+  # every OS gets a real PostgreSQL and Redis. Service containers are
+  # Linux-only, hence no `services:` — each OS installs its own. The
+  # specs' hostless postgres:/// URLs resolve through the
+  # PGHOST/PGUSER/PGPASSWORD env (crystal-pg pq/conninfo.cr).
+  spec:
+    name: Spec on ${{ matrix.os }} (crystal ${{ matrix.crystal }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, crystal: latest }
+          - { os: ubuntu-latest, crystal: "1.21" } # minimum from shard.yml
+          - { os: macos-latest, crystal: latest }
+          - { os: windows-latest, crystal: latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: ${{ matrix.crystal }}
+      - run: shards install
+
+      # PostgreSQL ships preinstalled on the ubuntu image (stopped); the
+      # specs connect over TCP as postgres, so give the role a password
+      # for the image's scram-sha-256 host auth.
+      - name: Start PostgreSQL (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres';"
+
+      # redis-server is preinstalled on ubuntu-latest images, stopped.
+      - name: Start Redis (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start redis-server
+          redis-cli ping
+
+      - name: Start PostgreSQL (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install postgresql
+          brew services start postgresql
+          for i in {1..30}; do pg_isready >/dev/null 2>&1 && break; sleep 2; done
+          pg_isready
+          # initdb makes the OS user the superuser; the specs connect as
+          # postgres, so create that role (default trust auth, no password).
+          createuser -s postgres
+
+      - name: Start Redis (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install redis
+          brew services start redis
+          for i in {1..30}; do redis-cli ping >/dev/null 2>&1 && break; sleep 2; done
+          redis-cli ping
+
+      # Chocolatey postgresql installs with the service auto-started on
+      # 127.0.0.1:5432 and the /Password superuser password.
+      - name: Start PostgreSQL (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install postgresql --yes --no-progress --params '/Password:postgres'
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            try {
+              $c = New-Object Net.Sockets.TcpClient("127.0.0.1", 5432)
+              $c.Close()
+              $ready = $true
+              break
+            } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ready) { throw "PostgreSQL did not come up" }
+
+      # Memurai (Redis-compatible for Windows) installs with the service
+      # auto-started on 127.0.0.1:6379.
+      - name: Start Redis (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install memurai-devel --yes --no-progress
+          $ready = $false
+          for ($i = 0; $i -lt 30; $i++) {
+            $null = & "C:\Program Files\Memurai\memurai-cli.exe" ping 2>$null
+            if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $ready) { throw "Redis (Memurai) did not come up" }
+
+      - run: crystal spec

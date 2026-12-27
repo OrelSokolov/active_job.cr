@@ -1,4 +1,4 @@
-# active_job.cr
+# active_job.cr [![CI](https://github.com/OrelSokolov/active_job.cr/actions/workflows/ci.yml/badge.svg)](https://github.com/OrelSokolov/active_job.cr/actions/workflows/ci.yml)
 
 A Crystal port of Rails **ActiveJob** — background jobs with retries,
 callbacks, serialization and pluggable queue adapters, plus a durable
