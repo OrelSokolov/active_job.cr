@@ -114,13 +114,14 @@ jobs:
           for i in {1..30}; do redis-cli ping >/dev/null 2>&1 && break; sleep 2; done
           redis-cli ping
 
-      # Chocolatey postgresql installs with the service auto-started on
-      # 127.0.0.1:5432 and the /Password superuser password.
+      # Chocolatey postgresql19 (the `postgresql` meta package drops
+      # --params, so the password would be random) registers a Windows
+      # service on 127.0.0.1:5432 with the /Password superuser password.
       - name: Start PostgreSQL (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          choco install postgresql --yes --no-progress --params '/Password:postgres'
+          choco install postgresql19 --yes --no-progress --params '/Password:postgres'
           $ready = $false
           for ($i = 0; $i -lt 60; $i++) {
             try {
@@ -131,11 +132,15 @@ jobs:
             } catch { Start-Sleep -Seconds 2 }
           }
           if (-not $ready) { throw "PostgreSQL did not come up" }
+          # Verify password auth with psql itself, the way the specs will.
+          $psql = (Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" | Select-Object -First 1).FullName
+          & $psql -h localhost -U postgres -d postgres -c "SELECT 1;"
 
-      # The chocolatey `redis` package ships real Redis (MSYS build) in
-      # lib\redis\tools with PATH shims but no service — start the
-      # server binary directly as a background process.
-      - name: Start Redis (Windows)
+      # Windows: the chocolatey `redis` package ships real Redis (MSYS
+      # build) in lib\redis\tools with no service, and the runner tears
+      # down processes when a step ends — so the server is started in
+      # the SAME step as the spec run, not a separate one.
+      - name: Run specs (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -164,5 +169,8 @@ jobs:
             throw "Redis did not come up"
           }
           & "$redis\redis-cli.exe" ping
+          crystal spec
 
-      - run: crystal spec
+      - name: Run specs
+        if: runner.os != 'Windows'
+        run: crystal spec
