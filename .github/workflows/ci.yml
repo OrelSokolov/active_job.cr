@@ -101,8 +101,10 @@ jobs:
           for i in {1..30}; do pg_isready >/dev/null 2>&1 && break; sleep 2; done
           pg_isready
           # initdb makes the OS user the superuser; the specs connect as
-          # postgres, so create that role (default trust auth, no password).
-          createuser -s postgres
+          # postgres, so create that role (default trust auth, no
+          # password). PGUSER from the job env would make createuser
+          # connect as the not-yet-existing postgres — unset it.
+          env -u PGUSER -u PGPASSWORD createuser -s postgres
 
       - name: Start Redis (macOS)
         if: runner.os == 'macOS'
@@ -130,19 +132,22 @@ jobs:
           }
           if (-not $ready) { throw "PostgreSQL did not come up" }
 
-      # Memurai (Redis-compatible for Windows) installs with the service
-      # auto-started on 127.0.0.1:6379.
+      # The chocolatey `redis` package ships real Redis with shims on
+      # PATH (C:\ProgramData\chocolatey\bin) but no service — start the
+      # server as a background process.
       - name: Start Redis (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          choco install memurai-devel --yes --no-progress
+          choco install redis --yes --no-progress
+          Set-Content -Path "$env:RUNNER_TEMP\redis.conf" -Value "port 6379`nsave `"`"`nappendonly no"
+          Start-Process -FilePath "redis-server.exe" -ArgumentList "$env:RUNNER_TEMP\redis.conf" -WindowStyle Hidden
           $ready = $false
           for ($i = 0; $i -lt 30; $i++) {
-            $null = & "C:\Program Files\Memurai\memurai-cli.exe" ping 2>$null
+            $null = & redis-cli ping 2>$null
             if ($LASTEXITCODE -eq 0) { $ready = $true; break }
             Start-Sleep -Seconds 2
           }
-          if (-not $ready) { throw "Redis (Memurai) did not come up" }
+          if (-not $ready) { throw "Redis did not come up" }
 
       - run: crystal spec
