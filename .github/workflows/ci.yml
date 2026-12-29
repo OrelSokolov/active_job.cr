@@ -83,11 +83,14 @@ jobs:
           sudo systemctl start postgresql
           sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres';"
 
-      # redis-server is preinstalled on ubuntu-latest images, stopped.
+      # redis-server is preinstalled on ubuntu-latest images (stopped);
+      # newer images ship without the unit — install it then.
       - name: Start Redis (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo systemctl start redis-server
+          sudo systemctl start redis-server 2>/dev/null \
+            || { sudo apt-get update -qq && sudo apt-get install -y redis-server; }
+          for i in {1..30}; do redis-cli ping >/dev/null 2>&1 && break; sleep 2; done
           redis-cli ping
 
       - name: Start PostgreSQL (macOS)
