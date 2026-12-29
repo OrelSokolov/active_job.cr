@@ -14,6 +14,8 @@ RQ_OK = begin
   ::Redis::Client.new(URI.parse(RQ_URL)).ping
   true
 rescue ex
+  STDERR.puts "redis_queue_spec: redis at #{RQ_URL} not available " \
+              "(#{ex.class.name}: #{ex.message.try &.lines.first?})"
   false
 end
 
@@ -108,7 +110,6 @@ if RQ_OK
     end
   end
 else
-  it "redis queue adapter (requires redis-server)" do
-    pending "redis-server not available"
-  end
+  # A bare `pending` (an `it` wrapping one would raise "Can't nest").
+  pending "redis queue adapter (requires redis-server)"
 end

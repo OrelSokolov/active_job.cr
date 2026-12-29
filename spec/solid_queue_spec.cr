@@ -38,6 +38,8 @@ PG_OK = begin
   admin.close
   true
 rescue ex
+  STDERR.puts "solid_queue_spec: postgres not available " \
+              "(#{ex.class.name}: #{ex.message.try &.lines.first?})"
   false
 end
 
@@ -246,9 +248,8 @@ if PG_OK
     end
   end
 else
-  it "solid_queue spec (requires PostgreSQL)" do
-    pending "PostgreSQL not available"
-  end
+  # A bare `pending` (an `it` wrapping one would raise "Can't nest").
+  pending "solid_queue spec (requires PostgreSQL)"
 end
 
 # Cron unit tests: fugit semantics beyond the oracle line (DOM/DOW union,
