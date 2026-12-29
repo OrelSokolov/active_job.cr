@@ -142,7 +142,10 @@ jobs:
           choco install redis --yes --no-progress
           $redis = "C:\ProgramData\chocolatey\lib\redis\tools"
           Set-Content -Path "$env:RUNNER_TEMP\redis.conf" -Value "port 6379`nbind 127.0.0.1`nsave `"`"`nappendonly no"
-          $proc = Start-Process -FilePath "$redis\redis-server.exe" -ArgumentList "`"$env:RUNNER_TEMP\redis.conf`"" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\redis-out.log" -RedirectStandardError "$env:RUNNER_TEMP\redis-err.log"
+          # MSYS path translation mangles Windows-style config paths
+          # (/cygdrive/d/.../D:\...), so run from RUNNER_TEMP with a
+          # relative conf name.
+          $proc = Start-Process -FilePath "$redis\redis-server.exe" -ArgumentList "redis.conf" -WorkingDirectory $env:RUNNER_TEMP -WindowStyle Hidden -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\redis-out.log" -RedirectStandardError "$env:RUNNER_TEMP\redis-err.log"
           $ready = $false
           for ($i = 0; $i -lt 30; $i++) {
             try {
