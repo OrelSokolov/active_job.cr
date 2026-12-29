@@ -132,22 +132,34 @@ jobs:
           }
           if (-not $ready) { throw "PostgreSQL did not come up" }
 
-      # The chocolatey `redis` package ships real Redis with shims on
-      # PATH (C:\ProgramData\chocolatey\bin) but no service — start the
-      # server as a background process.
+      # The chocolatey `redis` package ships real Redis (MSYS build) in
+      # lib\redis\tools with PATH shims but no service — start the
+      # server binary directly as a background process.
       - name: Start Redis (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           choco install redis --yes --no-progress
-          Set-Content -Path "$env:RUNNER_TEMP\redis.conf" -Value "port 6379`nsave `"`"`nappendonly no"
-          Start-Process -FilePath "redis-server.exe" -ArgumentList "$env:RUNNER_TEMP\redis.conf" -WindowStyle Hidden
+          $redis = "C:\ProgramData\chocolatey\lib\redis\tools"
+          Set-Content -Path "$env:RUNNER_TEMP\redis.conf" -Value "port 6379`nbind 127.0.0.1`nsave `"`"`nappendonly no"
+          $proc = Start-Process -FilePath "$redis\redis-server.exe" -ArgumentList "`"$env:RUNNER_TEMP\redis.conf`"" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\redis-out.log" -RedirectStandardError "$env:RUNNER_TEMP\redis-err.log"
           $ready = $false
           for ($i = 0; $i -lt 30; $i++) {
-            $null = & redis-cli ping 2>$null
-            if ($LASTEXITCODE -eq 0) { $ready = $true; break }
-            Start-Sleep -Seconds 2
+            try {
+              $c = New-Object Net.Sockets.TcpClient("127.0.0.1", 6379)
+              $c.Close()
+              $ready = $true
+              break
+            } catch { Start-Sleep -Seconds 2 }
           }
-          if (-not $ready) { throw "Redis did not come up" }
+          if (-not $ready) {
+            Write-Host "redis-server exited: $($proc.HasExited)$(if ($proc.HasExited) { ", exit code $($proc.ExitCode)" })"
+            Write-Host "--- redis-out.log ---"
+            Get-Content "$env:RUNNER_TEMP\redis-out.log" -ErrorAction SilentlyContinue
+            Write-Host "--- redis-err.log ---"
+            Get-Content "$env:RUNNER_TEMP\redis-err.log" -ErrorAction SilentlyContinue
+            throw "Redis did not come up"
+          }
+          & "$redis\redis-cli.exe" ping
 
       - run: crystal spec
